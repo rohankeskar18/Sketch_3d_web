@@ -1,179 +1,89 @@
-import { useRef, useState } from "react";
-
-type ShapeType = "rectangle" | "square" | "circle";
-
-type Shape = {
-  type: ShapeType;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-};
+import { useState } from "react";
+import Canvas2D, { type Shape } from "./components/Canvas2D";
+import Scene3D from "./components/Scene3D";
+import { exportToSTL } from "./utils/stlExporter";
+import * as THREE from "three";
+import "./App.css";
 
 export default function App() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [shape, setShape] = useState<Shape | null>(null);
+  const [selectedShape, setSelectedShape] = useState<"square" | "rectangle" | "circle" | null>(null);
+  const [mode, setMode] = useState<'2d' | '3d'>('2d');
 
-  const [shapeType, setShapeType] = useState<ShapeType>("rectangle");
-  const [shapes, setShapes] = useState<Shape[]>([]);
-  const [drawing, setDrawing] = useState(false);
-  const [movingIndex, setMovingIndex] = useState<number | null>(null);
-  const [start, setStart] = useState({ x: 0, y: 0 });
-
-  // Redraw all shapes
-  const redraw = (ctx: CanvasRenderingContext2D, shapes: Shape[]) => {
-    ctx.clearRect(0, 0, 500, 500);
-
-    shapes.forEach((s) => {
-      if (s.type === "rectangle") {
-        ctx.strokeRect(s.x, s.y, s.w, s.h);
+  const handleExportSTL = () => {
+    if (shape) {
+      
+      let geometry: any = null;
+      if (shape.type === "square" && shape.size) {
+        const size = shape.size / 100;
+        geometry = new THREE.BoxGeometry(size, size, size);
+      } else if (shape.type === "rectangle" && shape.width && shape.height) {
+        geometry = new THREE.BoxGeometry(shape.width / 100, shape.height / 100, 1);
+      } else if (shape.type === "circle" && shape.radius) {
+        geometry = new THREE.SphereGeometry(shape.radius / 100);
       }
-
-      if (s.type === "square") {
-        const size = Math.min(Math.abs(s.w), Math.abs(s.h));
-        ctx.strokeRect(s.x, s.y, size, size);
-      }
-
-      if (s.type === "circle") {
-        const r = Math.sqrt(s.w * s.w + s.h * s.h);
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    });
-  };
-
-  // Check if click inside shape
-  const isInside = (x: number, y: number, s: Shape) => {
-    if (s.type === "circle") {
-      const r = Math.sqrt(s.w * s.w + s.h * s.h);
-      return Math.sqrt((x - s.x) ** 2 + (y - s.y) ** 2) <= r;
-    }
-    return x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h;
-  };
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    const x = e.nativeEvent.offsetX;
-    const y = e.nativeEvent.offsetY;
-
-    // check existing shape
-    for (let i = shapes.length - 1; i >= 0; i--) {
-      if (isInside(x, y, shapes[i])) {
-        setMovingIndex(i);
-        setStart({ x, y });
-        return;
+      if (geometry) {
+        const filename = `${shape.type}_${Date.now()}.stl`;
+        exportToSTL(geometry, filename);
       }
     }
-
-    setDrawing(true);
-    setStart({ x, y });
-  };
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!ctx) return;
-
-    const x = e.nativeEvent.offsetX;
-    const y = e.nativeEvent.offsetY;
-
-    // Move shape
-    if (movingIndex !== null) {
-      const dx = x - start.x;
-      const dy = y - start.y;
-
-      const updated = [...shapes];
-      updated[movingIndex].x += dx;
-      updated[movingIndex].y += dy;
-
-      setShapes(updated);
-      setStart({ x, y });
-      redraw(ctx, updated);
-      return;
-    }
-
-    // Draw preview
-    if (!drawing) return;
-
-    redraw(ctx, shapes);
-
-    const w = x - start.x;
-    const h = y - start.y;
-
-    if (shapeType === "rectangle") {
-      ctx.strokeRect(start.x, start.y, w, h);
-    }
-
-    if (shapeType === "square") {
-      const size = Math.min(Math.abs(w), Math.abs(h));
-      ctx.strokeRect(
-        start.x,
-        start.y,
-        w < 0 ? -size : size,
-        h < 0 ? -size : size
-      );
-    }
-
-    if (shapeType === "circle") {
-      const r = Math.sqrt(w * w + h * h);
-      ctx.beginPath();
-      ctx.arc(start.x, start.y, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  };
-
-  const handleMouseUp = (e: React.MouseEvent) => {
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!ctx) return;
-
-    const x = e.nativeEvent.offsetX;
-    const y = e.nativeEvent.offsetY;
-
-    if (drawing) {
-      const newShape: Shape = {
-        type: shapeType,
-        x: start.x,
-        y: start.y,
-        w: x - start.x,
-        h: y - start.y,
-      };
-
-      const updated = [...shapes, newShape];
-      setShapes(updated);
-      redraw(ctx, updated);
-    }
-
-    setDrawing(false);
-    setMovingIndex(null);
-  };
-
-  // 🔥 Clear All Shapes
-  const clearAll = () => {
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!ctx) return;
-
-    ctx.clearRect(0, 0, 500, 500);
-    setShapes([]);
   };
 
   return (
-    <div>
-      <h3>Draw & Move Shapes</h3>
+    <div className="app">
+      <header className="app-header">
+        <h1>2D to 3D Shape Converter</h1>
+        <p>Draw a 2D shape and convert it to 3D</p>
+      </header>
 
-      <button onClick={() => setShapeType("rectangle")}>Rectangle</button>
-      <button onClick={() => setShapeType("square")}>Square</button>
-      <button onClick={() => setShapeType("circle")}>Circle</button>
-      <button onClick={clearAll}>Clear All</button>
+      <div className="toolbar">
+        <button
+          className={`toolbar-btn ${selectedShape === "square" ? "active" : ""}`}
+          onClick={() => setSelectedShape("square")}
+        >
+          ⬛ Square
+        </button>
+        <button
+          className={`toolbar-btn ${selectedShape === "rectangle" ? "active" : ""}`}
+          onClick={() => setSelectedShape("rectangle")}
+        >
+          ▭ Rectangle
+        </button>
+        <button
+          className={`toolbar-btn ${selectedShape === "circle" ? "active" : ""}`}
+          onClick={() => setSelectedShape("circle")}
+        >
+          ● Circle
+        </button>        <button className="toolbar-btn" onClick={() => {}}>
+          Convert to 3D
+        </button>
+      </div>
 
-      <br /><br />
+      <div className="main-view">
+        {mode === '2d' ? (
+          <Canvas2D selectedShape={selectedShape} onShapeDrawn={setShape} />
+        ) : (
+          <Scene3D shape={shape} />
+        )}
+      </div>
 
-      <canvas
-        ref={canvasRef}
-        width={500}
-        height={500}
-        style={{ border: "1px solid black" }}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-      />
+      <div className="toggle-container">
+        {shape && (
+          <button
+            className="toggle-btn"
+            onClick={() => setMode(mode === '2d' ? '3d' : '2d')}
+          >
+            {mode === '2d' ? 'Convert to 3D' : 'Back to 2D'}
+          </button>
+        )}
+        {mode === '3d' && shape && (
+          <button className="export-btn" onClick={handleExportSTL}>
+            Export STL
+          </button>
+        )}
+      </div>
+
+     
     </div>
   );
 }
